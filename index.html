@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geotech</title>
+    <style>
+        body { font-family: 'Courier New', monospace; background: #0d1117; color: #58a6ff; text-align: center; padding: 20px; }
+        .card { border: 2px solid #30363d; padding: 20px; border-radius: 15px; background: #161b22; }
+        
+        .distance-display { font-size: 3rem; font-weight: bold; color: #238636; margin: 10px 0; }
+        .unit { font-size: 1rem; color: #8b949e; }
+
+        .compass {
+            position: relative; width: 180px; height: 180px;
+            border-radius: 50%; border: 4px dashed #30363d;
+            margin: 20px auto; transition: transform 0.1s linear;
+        }
+        .needle {
+            position: absolute; width: 0; height: 0; 
+            border-left: 10px solid transparent; border-right: 10px solid transparent;
+            border-bottom: 20px solid #f85149;
+            left: 50%; top: 10px; transform: translateX(-50%);
+        }
+
+        .data-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; font-size: 0.8rem; }
+        .box { background: #0d1117; padding: 10px; border: 1px solid #30363d; border-radius: 8px; }
+        .btn { display: block; padding: 15px; background: #238636; color: white; text-decoration: none; border-radius: 8px; margin-top: 20px; cursor: pointer; border: none; width: 100%; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2 id="mojon-id">Mojón #--</h2>
+    
+    <div class="distance-display">
+        <span id="dist-val">--</span><span class="unit">m</span>
+    </div>
+    <p>Distance to Target</p>
+
+    <div class="compass" id="compassRing">
+        <div class="needle"></div>
+    </div>
+
+    <div class="data-grid">
+        <div class="box"><strong>Target Lat:</strong><br><span id="t-lat">-</span></div>
+        <div class="box"><strong>Target Lon:</strong><br><span id="t-lon">-</span></div>
+        <div class="box"><strong>Current Lat:</strong><br><span id="u-lat">-</span></div>
+        <div class="box"><strong>Current Lon:</strong><br><span id="u-lon">-</span></div>
+    </div>
+
+    <button class="btn" onclick="startTracking()">START TRACKING & CALIBRATE</button>
+</div>
+
+<script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const id = urlParams.get('id') || "1";
+
+    // DATABASE OF SAMPLE  MOJONES
+    const mojones = {
+        "1": { lat: 13.90616° N, lon: 121.43427° E },
+        "2": { lat: 13.90535° N, lon: 121.43427° E },
+        "3": { lat: 13.90542° N, lon: 121.43495° E },
+        "4": { lat: 13.90614° N, lon: 121.43494° E }
+        // Add coordinates for 4-10 here
+    };
+
+    const target = mojones[id] || mojones["1"];
+    document.getElementById('mojon-id').innerText = `Mojón #${id}`;
+    document.getElementById('t-lat').innerText = target.lat;
+    document.getElementById('t-lon').innerText = target.lon;
+
+    function calculateDistance(lat1, lon1, lat2, lon2) {
+        const R = 6371000; // Earth radius in meters
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                  Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return R * c;
+    }
+
+    function startTracking() {
+        // Request Compass Permission
+        if (DeviceOrientationEvent.requestPermission) {
+            DeviceOrientationEvent.requestPermission().then(res => {
+                if(res === 'granted') window.addEventListener('deviceorientation', handleOrientation);
+            });
+        } else {
+            window.addEventListener('deviceorientationabsolute', handleOrientation);
+        }
+
+        // Start GPS
+        navigator.geolocation.watchPosition((pos) => {
+            const uLat = pos.coords.latitude;
+            const uLon = pos.coords.longitude;
+            
+            document.getElementById('u-lat').innerText = uLat.toFixed(6);
+            document.getElementById('u-lon').innerText = uLon.toFixed(6);
+
+            const distance = calculateDistance(uLat, uLon, target.lat, target.lon);
+            document.getElementById('dist-val').innerText = distance.toFixed(1);
+            
+            // Visual feedback: Green if within 2 meters
+            document.getElementById('dist-val').style.color = distance < 2 ? "#3fb950" : "#f85149";
+        }, (err) => alert("Please enable GPS"), {enableHighAccuracy: true});
+    }
+
+    function handleOrientation(e) {
+        let heading = e.webkitCompassHeading || e.alpha;
+        document.getElementById('compassRing').style.transform = `rotate(${-heading}deg)`;
+    }
+</script>
+
+</body>
+</html>
